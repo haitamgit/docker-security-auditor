@@ -36,8 +36,16 @@ def audit(compose_text, dockerfile):
         if str(service.get('user','')).split(':')[0] in ('0', 'root'):
             add(name, 'ROOT-OVERRIDE', 'Élevé', 'Exécuter le service avec un UID non privilégié.')
         for mount in service.get('volumes', []):
-            source = mount.get('source', '') if isinstance(mount, dict) else str(mount).split(':')[0]
-            if str(source).rstrip('/') in ('', '/etc', '/proc', '/sys', '/home') or 'docker.sock' in str(source):
+            if isinstance(mount, dict):
+                source = str(mount.get('source') or '') if mount.get('type') in (None, 'bind') else ''
+            else:
+                fields = str(mount).split(':')
+                source = fields[0] if len(fields) >= 2 else ''
+            normalized = source.rstrip('/')
+            sensitive = ('/etc', '/proc', '/sys', '/home')
+            if source.startswith('/') and (not normalized or any(
+                    normalized == path or normalized.startswith(path + '/') for path in sensitive
+            ) or normalized.endswith('/docker.sock')):
                 add(name, 'SENSITIVE-MOUNT', 'Élevé', 'Retirer le montage sensible.')
                 break
         for port in service.get('ports', []):
